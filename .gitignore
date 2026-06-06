@@ -1,1 +1,9 @@
 .DS_Store
+.env
+.venv/
+__pycache__/
+*.pyc
+logs/
+agent.md
+test_my_photo/
+.gradio/
