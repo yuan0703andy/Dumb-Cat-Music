@@ -13,7 +13,7 @@ def generate_bits(
     photo: str | None,
     vocal_gender: str,
     progress: gr.Progress = gr.Progress(track_tqdm=True),
-) -> tuple[str, str, str, str, dict[str, Any], str]:
+) -> tuple[str, str, str, dict[str, Any], str, str, str | None, str | None, str, str, str]:
     if not photo:
         raise gr.Error("請先上傳一張貓照片")
 
@@ -32,18 +32,41 @@ def generate_bits(
         _bit_markdown(0, bits[0]),
         _bit_markdown(1, bits[1]),
         _bit_markdown(2, bits[2]),
-        payload["story_question"],
         state,
         "3 bits generated. Choose one, then click Make song.",
+        "",
+        None,
+        None,
+        "",
+        "",
+        "",
     )
 
 
 def generate_song(
     bit_index: int,
+    state: dict[str, Any] | None,
+    progress: gr.Progress = gr.Progress(track_tqdm=True),
+) -> tuple[str | None, str | None, str, str, str, str, gr.update, gr.update, str]:
+    return _make_song_from_state(bit_index, "", state, progress, "Song ready. Optional story hook is now available.")
+
+
+def reroll_song(
+    bit_index: int,
     story: str,
     state: dict[str, Any] | None,
     progress: gr.Progress = gr.Progress(track_tqdm=True),
-) -> tuple[str | None, str | None, str, str, str, str]:
+) -> tuple[str | None, str | None, str, str, str, str, gr.update, gr.update, str]:
+    return _make_song_from_state(bit_index, story, state, progress, "Re-roll ready.")
+
+
+def _make_song_from_state(
+    bit_index: int,
+    story: str,
+    state: dict[str, Any] | None,
+    progress: gr.Progress,
+    done_message: str,
+) -> tuple[str | None, str | None, str, str, str, str, gr.update, gr.update, str]:
     if not state:
         raise gr.Error("請先產生 3 個梗")
 
@@ -65,7 +88,10 @@ def generate_song(
         result["lyrics"],
         result["style_prompt"],
         result["audio_url"],
-        "Song ready. Use the download file block if the audio player's download button is flaky.",
+        done_message,
+        gr.update(value=state.get("story_question", ""), visible=True),
+        gr.update(visible=True),
+        "You can leave the story blank and use Re-roll, or answer it for a photo/story contrast pass.",
     )
 
 
@@ -107,7 +133,7 @@ def _download_audio(audio_url: str) -> str:
 def build_app() -> gr.Blocks:
     with gr.Blocks(title="Dumb Cat Music") as demo:
         gr.Markdown("# Dumb Cat Music Debug UI")
-        gr.Markdown("上傳貓照 → 產 3 個梗 → 選一個產歌。")
+        gr.Markdown("上傳貓照 → 產 3 個梗 → 選一個產歌。故事 hook 會在第一首歌後出現。")
 
         state = gr.State(value=None)
         status = gr.Textbox(label="Status", value="Idle", interactive=False)
@@ -135,9 +161,13 @@ def build_app() -> gr.Blocks:
                 type="value",
             )
             with gr.Column():
-                question = gr.Textbox(label="Story question", interactive=False)
-                story = gr.Textbox(label="Optional story", placeholder="可留空")
                 gen_song_btn = gr.Button("Make song", variant="primary")
+
+        with gr.Column(visible=False) as story_panel:
+            question = gr.Textbox(label="Optional story question", interactive=False)
+            story = gr.Textbox(label="Optional story", placeholder="可留空；填了會用照片 vs 故事的對比重生")
+            reroll_btn = gr.Button("Re-roll with optional story")
+            story_hint = gr.Markdown()
 
         audio = gr.Audio(label="Generated audio", type="filepath")
         audio_file = gr.File(label="Download mp3")
@@ -148,13 +178,31 @@ def build_app() -> gr.Blocks:
         gen_bits_btn.click(
             fn=generate_bits,
             inputs=[photo, vocal_gender],
-            outputs=[bit0, bit1, bit2, question, state, status],
+            outputs=[
+                bit0,
+                bit1,
+                bit2,
+                state,
+                status,
+                question,
+                audio,
+                audio_file,
+                lyrics,
+                style_prompt,
+                audio_url,
+            ],
         )
 
         gen_song_btn.click(
             fn=generate_song,
+            inputs=[bit_index, state],
+            outputs=[audio, audio_file, lyrics, style_prompt, audio_url, status, question, story_panel, story_hint],
+        )
+
+        reroll_btn.click(
+            fn=reroll_song,
             inputs=[bit_index, story, state],
-            outputs=[audio, audio_file, lyrics, style_prompt, audio_url, status],
+            outputs=[audio, audio_file, lyrics, style_prompt, audio_url, status, question, story_panel, story_hint],
         )
 
     return demo
